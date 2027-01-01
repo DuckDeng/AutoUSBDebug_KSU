@@ -179,6 +179,18 @@ cleanup() {
     settings put global adb_enabled 0 </dev/null >/dev/null 2>&1
     log_msg "stopped by control ($reason) -> adb_enabled=0"
     rm -f "$RUNDIR/stop_reason"
+    # 同步管理器模块列表描述栏状态（action.sh 触发时由 action.sh 自行更新，避免并发写）
+    if [ "$reason" != "action toggle" ] && [ -f "$MODDIR/module.prop" ]; then
+      local desc=""
+      desc="$(grep '^description=' "$MODDIR/module.prop" 2>/dev/null | head -n 1 | sed 's/^description=//')"
+      case "$desc" in
+        "【运行中】"*|"【已停用】"*) desc="${desc#*】}" ;;
+      esac
+      if [ -n "$desc" ]; then
+        awk -v line="description=【已停用】${desc}" 'BEGIN{done=0} /^description=/{print line; done=1; next} {print} END{if(!done) print line}' "$MODDIR/module.prop" > "$MODDIR/module.prop.dtmp" && mv "$MODDIR/module.prop.dtmp" "$MODDIR/module.prop"
+        chmod 644 "$MODDIR/module.prop" 2>/dev/null
+      fi
+    fi
   fi
   rm -f "$RUNDIR/daemon.pid" "$RUNDIR/uevent.fifo"
   log_msg "daemon exited"
