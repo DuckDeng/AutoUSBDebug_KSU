@@ -10,11 +10,12 @@
 
 ## 核心特性
 
-1. **真事件驱动、零轮询**：基于 BusyBox `uevent` 阻塞监听内核 Netlink 事件，在循环内用纯 Shell `case` 过滤掉高频电池电量事件，平时完全休眠，**待机 0% CPU、零闪存写入**。
+1. **真事件驱动、零轮询**：基于 BusyBox `uevent` 阻塞监听内核 Netlink 事件，在循环内用纯 Shell `case` 过滤掉高频电池电量事件，平时完全休眠，**待机 0% CPU、零闪存写入**（仅有一个 3 秒 `sleep` 循环轻量检查模块开关状态，开销可忽略）。
 2. **精准识别电脑连接**：综合检查 `/sys/class/power_supply/usb/online`、`usb_type`（`[SDP]` / `[CDP]`）、`type`、`/sys/class/android_usb/android0/state` 与 `/sys/class/udc/*/state`，兼容传统 USB-A 与 Type-C PD 数据口。
 3. **软重枚举防抖**：开启 `adb_enabled=1` 瞬间设备会触发 USB 软重枚举，内置延迟防抖与撤销保护，避免刚打开就被误关闭。
 4. **独立会话与 cgroup 隔离**：通过 `setsid` + `SIGHUP` 免疫并主动迁入根 cgroup（`/sys/fs/cgroup/cgroup.procs`），防止关闭 `adbd` 时被 Android `init` 的 `cgroup.kill` 误杀。
 5. **100% 明文 Shell**：无任何加密二进制或闭源黑盒，不触碰无线调试（`adb_wifi_enabled`）。
+6. **开关实时生效**：在管理器中关闭模块开关（写入模块目录 `disable` 文件）或将 `config.prop` 的 `ENABLE` 改为 `0` 后，守护进程约 3 秒内自动退出并将 `adb_enabled` 复位为 `0`，无需重启即可停用。
 
 ---
 
@@ -45,7 +46,7 @@ python build.py
 
 | 配置项 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `ENABLE` | `1` | `1` 启用模块，`0` 暂停运行 |
+| `ENABLE` | `1` | `1` 启用模块，`0` 暂停运行（运行中修改约 3 秒内生效，无需重启；停止时会复位 `adb_enabled=0`） |
 | `ALLOW_WHEN_LOCKED` | `1` | `1` 锁屏连电脑也自动开调试；`0` 仅屏幕解锁后允许开启（更安全） |
 | `DISCONNECT_DELAY` | `2` | 检测到断开后延迟关闭的秒数（防止重枚举误关，建议 `2~3`） |
 | `DEBUG_LOG` | `0` | `1` 开启内存日志（写入 `/dev/auto_usb_debug/run.log`，不写闪存）；`0` 关闭 |
@@ -55,4 +56,5 @@ python build.py
 ## 状态自检与卸载
 
 - **状态自检**：在管理器模块列表点击本模块的 **「操作」** 按钮（执行 `action.sh`），可实时查看守护进程 PID、各 USB 内核节点识别结果以及当前 `adb_enabled` 状态。
+- **停用**：在 KernelSU / SukiSU 管理器中关闭本模块开关后，守护进程约 3 秒内自动退出并将 `adb_enabled` 复位为 `0`，无需重启即可停用；重新启用仍需重启后由 `service.sh` 拉起。
 - **卸载**：直接在管理器点击卸载或停用即可，卸载脚本（`uninstall.sh`）会自动终止守护进程并清理 `/dev/auto_usb_debug` 临时目录。
